@@ -71,6 +71,28 @@ would: it brings the browser to the front, presses Ctrl+L, pastes the address
 and presses Enter. **Don't type or click for about a second after a
 command.** Your clipboard is borrowed briefly and then put back.
 
+## Working without internet
+
+Speech recognition normally uses Google's free online service, which is the most
+accurate. To also work without internet, download an offline English model once:
+
+```powershell
+python download_model.py
+```
+
+This downloads about 39 MB from the [Vosk](https://alphacephei.com/vosk/models)
+project into a `model` folder. For fewer mistakes, use the larger 125 MB model
+with `python download_model.py --large`.
+
+With a model in place, the assistant uses Google when you're online and switches
+to the offline model automatically when the internet is down. After a failed
+online attempt it stays offline for a minute, so you don't wait for timeouts.
+The offline model makes more mistakes than Google, especially with names.
+
+Without internet, these still work: opening apps and folders, time, date,
+calculations and notes. Wikipedia answers, word meanings, web and YouTube
+searches still need internet.
+
 ## Setup
 
 Needs Windows, Python 3.10 or newer, a microphone and an internet connection.
@@ -98,6 +120,7 @@ At the top of `assistant.py`:
 
 - `BROWSER`: the browser to start when none is open (`chrome`, `edge`, `firefox`, `brave`).
 - `WAKE_WORD`: `True` to wait for "hey assistant" before each command, `False` to respond to everything.
+- `SPEECH`: `auto` (Google online, offline model without internet), `online` (Google only) or `offline` (offline model only).
 - `PAUSE_SECONDS`: how long you can pause mid-sentence before it stops listening (default 2).
 - `FOOD_SITES` and `SHOP_SEARCH`: food delivery and shopping sites. They default to
   DoorDash, Uber Eats and amazon.com. There is an example for India
@@ -105,11 +128,13 @@ At the top of `assistant.py`:
 
 ## Known limits and work left
 
-- **Speech recognition** uses Google's free web service, so it needs internet
-  and can mishear words. An offline option would be better.
-- **The wake word is not offline.** Everything the microphone hears, before the
-  wake word too, goes to Google's speech service for recognition. A
-  dedicated offline wake-word engine would be more private and faster.
+- **Speech recognition** can mishear words. Online it uses Google's free web
+  service. The optional offline model works without internet, but it is less
+  accurate.
+- **The wake word goes through normal speech recognition.** When online,
+  everything the microphone hears, before the wake word too, goes to Google's
+  speech service. Set `SPEECH = "offline"` to keep all audio on your computer.
+  A dedicated wake-word engine would be faster.
 - **Fixed commands.** It only understands the phrases above. Requests with
   reasoning ("should I buy this?") go to a web search instead.
 - **Browser tab control** works by sending keys to the browser window. If you
@@ -124,5 +149,6 @@ At the top of `assistant.py`:
 
 - `assistant.py`: listening, speaking, and all the commands.
 - `browser.py`: finds open browser windows and opens pages in the right tab.
+- `download_model.py`: downloads the optional offline speech model.
 - `requirements.txt`: Python packages.
 - `Start Assistant.bat`: double-click launcher.

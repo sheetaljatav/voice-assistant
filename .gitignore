@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 venv/
 assistant_notes.txt
+model/
+vosk-model*/
+vosk-model*.zip

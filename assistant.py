@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -27,6 +28,8 @@ NOTES_FILE = Path.home() / "Documents" / "assistant_notes.txt"
 # ---- settings you can change ----
 BROWSER = "chrome"    # chrome, edge, firefox or brave: used when no browser is open yet
 WAKE_WORD = True      # True: only respond after "hey assistant". False: respond to everything
+SPEECH = "auto"       # auto: Google online, offline model when there's no internet
+                      # online: Google only    offline: offline model only (needs a model folder)
 PAUSE_SECONDS = 2.0   # how long you can pause mid-sentence before it stops listening
 FOOD_SITES = ["https://www.doordash.com", "https://www.ubereats.com"]
 SHOP_SEARCH = "https://www.amazon.com/s?k="   # shopping search, item name is added at the end
@@ -52,6 +55,68 @@ def say(text: str) -> None:
 
 # --------------------------------------------------------------- listening
 
+# Offline speech uses a Vosk model folder next to this file: "model", or any
+# folder whose name starts with "vosk-model". Run download_model.py to get one.
+HERE = Path(__file__).resolve().parent
+_vosk_model = None          # loaded on first use
+OFFLINE_FOR_SECONDS = 60    # after a failed online attempt, stay offline this long
+_online_failed_at = 0.0
+
+
+def offline_model_dir():
+    for d in [HERE / "model", *sorted(HERE.glob("vosk-model*"))]:
+        if d.is_dir() and ((d / "am").exists() or (d / "conf").exists()):
+            return d
+    return None
+
+
+def offline_model():
+    """The loaded Vosk model, or None if no model folder is present."""
+    global _vosk_model
+    if _vosk_model is None:
+        d = offline_model_dir()
+        if d is None:
+            return None
+        import vosk
+        vosk.SetLogLevel(-1)
+        print(f"   (loading offline speech model from {d.name}...)")
+        _vosk_model = vosk.Model(str(d))
+    return _vosk_model
+
+
+def recognize_offline(audio) -> str:
+    import vosk
+    rec = vosk.KaldiRecognizer(offline_model(), 16000)
+    rec.AcceptWaveform(audio.get_raw_data(convert_rate=16000, convert_width=2))
+    return json.loads(rec.FinalResult()).get("text", "")
+
+
+def recognize(recognizer, audio) -> str:
+    """Turn recorded audio into text: Google online, or the offline model."""
+    import speech_recognition as sr
+    global _online_failed_at
+    have_offline = offline_model_dir() is not None
+    if SPEECH == "offline" and not have_offline:
+        say("Offline speech is turned on, but there is no model folder. "
+            "Run download_model.py first.")
+        return ""
+    recently_failed = time.time() - _online_failed_at < OFFLINE_FOR_SECONDS
+    if SPEECH == "online" or (SPEECH == "auto" and not (have_offline and recently_failed)):
+        try:
+            return recognizer.recognize_google(audio)
+        except sr.UnknownValueError:
+            return ""
+        except (sr.RequestError, OSError):  # OSError covers network timeouts
+            _online_failed_at = time.time()
+            if SPEECH == "online" or not have_offline:
+                say("Speech service is not reachable. Check your internet connection."
+                    + ("" if SPEECH == "online" else
+                       " To work without internet, run download_model.py once."))
+                return ""
+            print("   (no internet, using offline speech recognition)")
+    return recognize_offline(audio)
+
+
 def listen_voice(recognizer, mic, label="Listening...") -> str:
     import speech_recognition as sr
     print(f"\n{label}")
@@ -61,15 +126,10 @@ def listen_voice(recognizer, mic, label="Listening...") -> str:
             audio = recognizer.listen(source, timeout=15, phrase_time_limit=30)
         except sr.WaitTimeoutError:
             return ""
-    try:
-        text = recognizer.recognize_google(audio)
+    text = recognize(recognizer, audio)
+    if text:
         print(f"You: {text}")
-        return text.lower()
-    except sr.UnknownValueError:
-        return ""
-    except (sr.RequestError, OSError):  # OSError covers network timeouts
-        say("Speech service is not reachable. Check your internet connection.")
-        return ""
+    return text.lower()
 
 
 # ------------------------------------------------------------ web sources
@@ -634,6 +694,16 @@ def main() -> None:
             print(f"Microphone not available ({e}). Switching to text mode.")
             text_mode = True
 
+    if not text_mode:
+        model_dir = offline_model_dir()
+        if SPEECH == "online":
+            print("Speech recognition: online (Google).")
+        elif model_dir:
+            offline_model()  # load now so switching offline later is instant
+            print("Speech recognition: " + ("offline only." if SPEECH == "offline" else
+                  "online (Google), switches to offline when there's no internet."))
+        else:
+            print("Speech recognition: online (Google). For offline use, run download_model.py.")
     use_wake = WAKE_WORD and not text_mode and "--no-wake" not in sys.argv
     if use_wake:
         say("Hello! I'm ready. Say hey assistant, then your command.")
