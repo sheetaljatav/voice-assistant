@@ -26,6 +26,7 @@ NOTES_FILE = Path.home() / "Documents" / "assistant_notes.txt"
 
 # ---- settings you can change ----
 BROWSER = "chrome"    # chrome, edge, firefox or brave: used when no browser is open yet
+WAKE_WORD = True      # True: only respond after "hey assistant". False: respond to everything
 PAUSE_SECONDS = 2.0   # how long you can pause mid-sentence before it stops listening
 FOOD_SITES = ["https://www.doordash.com", "https://www.ubereats.com"]
 SHOP_SEARCH = "https://www.amazon.com/s?k="   # shopping search, item name is added at the end
@@ -51,9 +52,9 @@ def say(text: str) -> None:
 
 # --------------------------------------------------------------- listening
 
-def listen_voice(recognizer, mic) -> str:
+def listen_voice(recognizer, mic, label="Listening...") -> str:
     import speech_recognition as sr
-    print("\nListening...")
+    print(f"\n{label}")
     with mic as source:
         try:
             # waits up to 15s for you to start, allows up to 30s of talking
@@ -632,17 +633,56 @@ def main() -> None:
             print(f"Microphone not available ({e}). Switching to text mode.")
             text_mode = True
 
-    say("Hello! I'm ready. Say help to hear what I can do.")
+    use_wake = WAKE_WORD and not text_mode and "--no-wake" not in sys.argv
+    if use_wake:
+        say("Hello! I'm ready. Say hey assistant, then your command.")
+    else:
+        say("Hello! I'm ready. Say help to hear what I can do.")
     while True:
         if text_mode:
             try:
                 cmd = input("\nYou: ")
             except (EOFError, KeyboardInterrupt):
                 break
+        elif use_wake and not PENDING:
+            cmd = wait_for_wake_word(recognizer, mic)
         else:
             cmd = listen_voice(recognizer, mic)
         if cmd and not handle(cmd):
             break
+
+
+# "hey assistant", "hi assistant", "ok assistant" or just "assistant" at the start.
+# Speech recognition sometimes hears "assistance" or "assistants", so those count too.
+WAKE_RE = re.compile(r"(?:\b(?:hey|hi|hello|ok|okay)[\s,]+|^)(?:the\s+)?"
+                     r"(?:assistant|assistants|assistance)\b[\s,.!?]*")
+
+
+def find_wake_word(heard: str):
+    """Return the command after the wake word ('' if none), or None if no wake word."""
+    m = WAKE_RE.search(heard.lower())
+    if not m:
+        return None
+    return heard[m.end():].strip(" ,.!?")
+
+
+def wait_for_wake_word(recognizer, mic) -> str:
+    """Ignore everything until the wake word, then return the command."""
+    while True:
+        heard = listen_voice(recognizer, mic, label='Waiting for "hey assistant"...')
+        if not heard:
+            continue
+        cmd = find_wake_word(heard)
+        if cmd is None:
+            print("   (no wake word, ignored)")
+            continue
+        if cmd:  # "hey assistant open youtube" in one go
+            return cmd
+        say("Yes?")
+        cmd = listen_voice(recognizer, mic)
+        if cmd:
+            return cmd
+        say("I didn't hear a command. Say hey assistant when you need me.")
 
 
 if __name__ == "__main__":

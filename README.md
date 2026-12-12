@@ -23,6 +23,20 @@ Answers come only from real sources:
 If none of these has the answer, it says so and opens a Google search so you
 can check for yourself.
 
+## Wake word: "hey assistant"
+
+It ignores everything until you say **"hey assistant"** (also "hi assistant",
+"ok assistant", or just "assistant" at the start).
+
+- Say it all at once: **"hey assistant, open youtube"**.
+- Or say **"hey assistant"**, wait for it to answer **"Yes?"**, then give your command.
+- When it asks you a follow-up question (like "What would you like to order?"),
+  just answer. You don't need the wake word again.
+- To quit: **"hey assistant, goodbye"**.
+
+To turn the wake word off, set `WAKE_WORD = False` in `assistant.py`, or run
+`python assistant.py --no-wake`. Text mode (`--text`) never needs it.
+
 ## What you can say
 
 | Say | What happens |
@@ -83,6 +97,7 @@ python assistant.py --text
 At the top of `assistant.py`:
 
 - `BROWSER`: the browser to start when none is open (`chrome`, `edge`, `firefox`, `brave`).
+- `WAKE_WORD`: `True` to wait for "hey assistant" before each command, `False` to respond to everything.
 - `PAUSE_SECONDS`: how long you can pause mid-sentence before it stops listening (default 2).
 - `FOOD_SITES` and `SHOP_SEARCH`: food delivery and shopping sites. They default to
   DoorDash, Uber Eats and amazon.com. There is an example for India
@@ -92,8 +107,9 @@ At the top of `assistant.py`:
 
 - **Speech recognition** uses Google's free web service, so it needs internet
   and can mishear words. An offline option would be better.
-- **No wake word.** It is always listening while it runs. A wake word like
-  "hey assistant" would be better.
+- **The wake word is not offline.** Everything the microphone hears, before the
+  wake word too, goes to Google's speech service for recognition. A
+  dedicated offline wake-word engine would be more private and faster.
 - **Fixed commands.** It only understands the phrases above. Requests with
   reasoning ("should I buy this?") go to a web search instead.
 - **Browser tab control** works by sending keys to the browser window. If you
