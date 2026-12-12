@@ -67,7 +67,7 @@ def listen_voice(recognizer, mic, label="Listening...") -> str:
         return text.lower()
     except sr.UnknownValueError:
         return ""
-    except sr.RequestError:
+    except (sr.RequestError, OSError):  # OSError covers network timeouts
         say("Speech service is not reachable. Check your internet connection.")
         return ""
 
@@ -625,6 +625,7 @@ def main() -> None:
             # seconds of silence before it decides you've finished speaking
             recognizer.pause_threshold = PAUSE_SECONDS
             recognizer.non_speaking_duration = 0.5
+            recognizer.operation_timeout = 10  # give up on a slow speech service after 10s
             mic = sr.Microphone()
             with mic as source:
                 print("Calibrating for background noise, stay quiet a second...")
